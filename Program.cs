@@ -1795,7 +1795,7 @@ namespace DesktopWidgets
             }
 
             tray = new NotifyIcon();
-            tray.Icon = SystemIcons.Application;
+            tray.Icon = Common.AppIcon.Get();
             tray.Text = "Desktop Widgets";
             tray.Visible = true;
             RefreshTray();
