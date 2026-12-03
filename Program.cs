@@ -1365,7 +1365,7 @@ namespace DesktopWidgets
             Txt(g, "CPU", 12, true, DimB, 2, 24); Txt(g, T(cpuT), 22, true, FgB, 2, 38); Txt(g, "Fan " + F(cpuF), 12, false, DimB, 2, 70);
             Txt(g, "GPU", 12, true, DimB, LW / 2 + 4, 24); Txt(g, T(gpuT), 22, true, FgB, LW / 2 + 4, 38); Txt(g, "Fan " + F(gpuF), 12, false, DimB, LW / 2 + 4, 70);
             if (cpuT >= 0) { float gy = 94; Spark(g, hist, 2, gy, LW - 4, Math.Max(10, LH - gy - 2), 30, 100, St.Accent); }
-            else Txt(g, note != "" ? "Not available: " + note : "Reading...", 11, false, DimB, 2, 94);
+            else Txt(g, note != "" ? "No ASUS sensor access (needs ASUS driver)" : "Reading...", 11, false, DimB, 2, 94);
         }
     }
 
