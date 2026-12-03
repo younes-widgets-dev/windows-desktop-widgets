@@ -1301,6 +1301,74 @@ namespace DesktopWidgets
     }
 
 
+    // ================= Temperatures and fans (ASUS ATK read-only, nvidia-smi for GPU) =================
+    static class AtkRead
+    {
+        const uint CONTROL_CODE = 0x0022240C, DSTS = 0x53545344;
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFile(string n, uint a, uint s, IntPtr sa, uint d, uint f, IntPtr t);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, byte[] i, uint il, byte[] o, uint ol, ref uint ret, IntPtr ov);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        public static string Last = "";
+        public static int Get(uint dev)
+        {
+            IntPtr h = CreateFile(@"\\.\ATKACPI", 0x80000000 | 0x40000000, 3, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+            if (h == new IntPtr(-1)) { Last = "ASUS ATK interface not available (error " + Marshal.GetLastWin32Error() + ")"; return int.MinValue; }
+            try
+            {
+                byte[] a = new byte[8]; BitConverter.GetBytes(dev).CopyTo(a, 0);
+                byte[] b = new byte[16]; BitConverter.GetBytes(DSTS).CopyTo(b, 0); BitConverter.GetBytes((uint)8).CopyTo(b, 4); a.CopyTo(b, 8);
+                byte[] o = new byte[16]; uint ret = 0;
+                if (!DeviceIoControl(h, CONTROL_CODE, b, (uint)b.Length, o, (uint)o.Length, ref ret, IntPtr.Zero)) { Last = "ATK read failed (error " + Marshal.GetLastWin32Error() + ")"; return int.MinValue; }
+                return BitConverter.ToInt32(o, 0) - 65536;
+            }
+            finally { CloseHandle(h); }
+        }
+        public static int CpuTemp() { int v = Get(0x00120094); return (v > 0 && v < 130) ? v : -1; }
+        public static int GpuTemp() { int v = Get(0x00120097); return (v > 0 && v < 130) ? v : -1; }
+        public static int Fan(uint dev) { int raw = Get(dev); if (raw == int.MinValue) return -1; int f = raw & 0xFFFF; return (f > 120 || f == 0 && raw < 0) ? -1 : f * 100; }
+        public static int NvidiaTemp()
+        {
+            try
+            {
+                ProcessStartInfo i = new ProcessStartInfo("nvidia-smi", "--query-gpu=temperature.gpu --format=csv,noheader,nounits"); i.CreateNoWindow = true; i.UseShellExecute = false; i.RedirectStandardOutput = true;
+                using (Process q = Process.Start(i)) { string s = q.StandardOutput.ReadToEnd(); if (!q.WaitForExit(3000)) { try { q.Kill(); } catch { } return -1; } int v; return int.TryParse(s.Trim().Split('\n')[0].Trim(), out v) ? v : -1; }
+            }
+            catch { return -1; }
+        }
+    }
+
+    class ThermalWidget : Widget
+    {
+        int cpuT = -1, gpuT = -1, cpuF = -1, gpuF = -1; double[] hist = new double[60]; int tickN; bool busy; string note = "";
+        public ThermalWidget(string id) : base(id, "thermal", "Temperatures and fans", 260, 170, 2000) { }
+        protected override void OnTick()
+        {
+            if (busy) return; busy = true; int n = tickN++;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    int c = AtkRead.CpuTemp(), g = AtkRead.GpuTemp(), cf = AtkRead.Fan(0x00110013), gf = AtkRead.Fan(0x00110014);
+                    if (g < 0 && n % 2 == 0) g = AtkRead.NvidiaTemp(); else if (g < 0) g = gpuT;
+                    cpuT = c; gpuT = g; cpuF = cf; gpuF = gf; note = (c < 0 && cf < 0) ? AtkRead.Last : "";
+                    Array.Copy(hist, 1, hist, 0, hist.Length - 1); hist[hist.Length - 1] = c;
+                }
+                catch { }
+                busy = false;
+            });
+        }
+        string T(int v) { return v < 0 ? "--" : v + " \u00B0C"; }
+        string F(int v) { return v < 0 ? "--" : v + " rpm"; }
+        protected override void Draw(Graphics g)
+        {
+            Ttl(g, "TEMPERATURES AND FANS", 2, 0);
+            Txt(g, "CPU", 12, true, DimB, 2, 24); Txt(g, T(cpuT), 22, true, FgB, 2, 38); Txt(g, "Fan " + F(cpuF), 12, false, DimB, 2, 70);
+            Txt(g, "GPU", 12, true, DimB, LW / 2 + 4, 24); Txt(g, T(gpuT), 22, true, FgB, LW / 2 + 4, 38); Txt(g, "Fan " + F(gpuF), 12, false, DimB, LW / 2 + 4, 70);
+            if (cpuT >= 0) { float gy = 94; Spark(g, hist, 2, gy, LW - 4, Math.Max(10, LH - gy - 2), 30, 100, St.Accent); }
+            else Txt(g, note != "" ? "Not available: " + note : "Reading...", 11, false, DimB, 2, 94);
+        }
+    }
+
     // ================= Dashboard: CPU + RAM + GPU in one =================
     class DashWidget : Widget
     {
@@ -1676,8 +1744,8 @@ namespace DesktopWidgets
     {
         public static List<Widget> Widgets = new List<Widget>();
         static NotifyIcon tray;
-        static readonly string[] Types = { "clock", "dash", "system", "cpu", "ram", "gpu", "diskio", "network", "ping", "disk", "battery", "calendar", "notes", "stopwatch", "sysinfo" };
-        static readonly string[] TypeTitles = { "Clock", "CPU + RAM + GPU (all in one)", "System (CPU + RAM)", "CPU (detailed, per-core)", "RAM (detailed, top processes)", "GPU", "Disk activity", "Network", "Ping", "Disks (space)", "Battery", "Calendar", "Notes", "Stopwatch", "System info" };
+        static readonly string[] Types = { "clock", "dash", "system", "cpu", "ram", "gpu", "diskio", "network", "ping", "disk", "battery", "calendar", "notes", "stopwatch", "sysinfo", "thermal" };
+        static readonly string[] TypeTitles = { "Clock", "CPU + RAM + GPU (all in one)", "System (CPU + RAM)", "CPU (detailed, per-core)", "RAM (detailed, top processes)", "GPU", "Disk activity", "Network", "Ping", "Disks (space)", "Battery", "Calendar", "Notes", "Stopwatch", "System info", "Temperatures and fans" };
 
         static Widget Make(string type, string id)
         {
@@ -1697,6 +1765,7 @@ namespace DesktopWidgets
                 case "battery": return new BatteryWidget(id);
                 case "calendar": return new CalendarWidget(id);
                 case "notes": return new NotesWidget(id);
+                case "thermal": return new ThermalWidget(id);
                 default: return new StopwatchWidget(id);
             }
         }
