@@ -38,7 +38,7 @@ jobs:
           New-Item shots -ItemType Directory -Force | Out-Null
           Write-Host "screen:" ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)
           Write-Host "explorer running:" ((Get-Process explorer -ErrorAction SilentlyContinue) -ne $null)
-          New-Item -ItemType Directory -Force "$env:APPDATA\DesktopWidgets" | Out-Null; Set-Content "$env:APPDATA\DesktopWidgets\settings.ini" "extra=thermal2"
+          New-Item -ItemType Directory -Force "$env:APPDATA\DesktopWidgets" | Out-Null; Set-Content "$env:APPDATA\DesktopWidgets\settings.ini" "thermal.visible=1"
           $p = Start-Process out\DesktopWidgets.exe -PassThru
           Start-Sleep -Seconds 10
           Shot s1_start
