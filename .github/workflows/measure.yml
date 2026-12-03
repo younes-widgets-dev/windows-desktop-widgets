@@ -36,10 +36,18 @@ jobs:
           Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name DesktopWidgets -ErrorAction SilentlyContinue
           Measure-App "$pwd\out\DesktopWidgets.exe" "NEW"
           Start-Sleep 2
-          Write-Host "RunKey:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").DesktopWidgets
-          Write-Host "Approved:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run").DesktopWidgets -join ","
-          Write-Host "StartupDelay:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -ErrorAction SilentlyContinue).StartupDelayInMSec
-          Write-Host "Task:"; cmd /c "schtasks /query /tn DesktopWidgets_Logon 2>&1"
+          $ErrorActionPreference = 'Continue'
+          Write-Host "---- autostart check"
+          cmd /c 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v DesktopWidgets 2>&1'
+          cmd /c 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run /v DesktopWidgets 2>&1'
+          cmd /c 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize /v StartupDelayInMSec 2>&1'
+          cmd /c 'schtasks /query /tn DesktopWidgets_Logon 2>&1'
           Get-ChildItem "$env:APPDATA\DesktopWidgets" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "file: $($_.Name)" }
           if (Test-Path "$env:APPDATA\DesktopWidgets\startup.log") { Get-Content "$env:APPDATA\DesktopWidgets\startup.log" }
+          Write-Host "---- simulate logon: stop app, launch exactly like the Run entry"
+          Get-Process DesktopWidgets -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          $cmdline = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).DesktopWidgets
+          Write-Host "RUNCMD $cmdline"
+          if ($cmdline) { Start-Process cmd -ArgumentList "/c start `"`" $cmdline" -WindowStyle Hidden; Start-Sleep 5; $a = Get-Process DesktopWidgets -ErrorAction SilentlyContinue; Write-Host "RESULT logon-launch running=$([bool]$a)" } else { Write-Host "RESULT logon-launch NO RUN ENTRY" }
           exit 0
