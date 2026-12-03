@@ -364,7 +364,7 @@ namespace DesktopWidgets
             int idx = Program.Widgets.Count;
             Location = new Point(Settings.GetInt(id + ".x", 40 + (idx % 4) * 260), Settings.GetInt(id + ".y", 40 + (idx / 4) * 200));
             Tick = new Timer();
-            Tick.Tick += delegate { if (Visible) { OnTick(); Invalidate(); } };
+            Tick.Tick += delegate { if (Visible) { OnTick(); if (St.Top || !Common.Cover.Covered()) Invalidate(); } };
             Tick.Start();
         }
 
