@@ -32,12 +32,14 @@ jobs:
             $p | Stop-Process -Force
           }
           Measure-App "$pwd\old\DesktopWidgets.exe" "OLD"
-          reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v DesktopWidgets /f 2>$null
+          Remove-Item "$env:APPDATA\DesktopWidgets" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name DesktopWidgets -ErrorAction SilentlyContinue
           Measure-App "$pwd\out\DesktopWidgets.exe" "NEW"
           Start-Sleep 2
           Write-Host "RunKey:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").DesktopWidgets
           Write-Host "Approved:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run").DesktopWidgets -join ","
           Write-Host "StartupDelay:"; (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize" -ErrorAction SilentlyContinue).StartupDelayInMSec
-          Write-Host "Task:"; schtasks /query /tn "DesktopWidgets_Logon" 2>&1
+          Write-Host "Task:"; cmd /c "schtasks /query /tn DesktopWidgets_Logon 2>&1"
           Get-ChildItem "$env:APPDATA\DesktopWidgets" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "file: $($_.Name)" }
           if (Test-Path "$env:APPDATA\DesktopWidgets\startup.log") { Get-Content "$env:APPDATA\DesktopWidgets\startup.log" }
+          exit 0
