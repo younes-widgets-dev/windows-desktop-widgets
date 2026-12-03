@@ -477,7 +477,14 @@ namespace DesktopWidgets
         }
 
         protected override void OnPaint(PaintEventArgs e) { Render(); }
+        static System.Diagnostics.Stopwatch pw = new System.Diagnostics.Stopwatch(); static long pn, pms, pticks; static readonly bool PROF = Environment.GetEnvironmentVariable("APP_PROF") == "1";
         void Render()
+        {
+            if (!PROF) { RenderCore(); return; }
+            pw.Restart(); RenderCore(); pw.Stop(); pn++; pms += pw.ElapsedTicks * 1000000 / System.Diagnostics.Stopwatch.Frequency;
+            if (pn % 10 == 0) { try { File.WriteAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DesktopWidgets", "prof.txt"), "renders=" + pn + " avg_render_us=" + (pms / pn) + "\r\n"); } catch { } }
+        }
+        void RenderCore()
         {
             if (!IsHandleCreated || !Visible || Width < 2 || Height < 2) return;
             using (Bitmap bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))

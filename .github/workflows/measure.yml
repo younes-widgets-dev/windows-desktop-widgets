@@ -35,6 +35,16 @@ jobs:
           Remove-Item "$env:APPDATA\DesktopWidgets" -Recurse -Force -ErrorAction SilentlyContinue
           Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name DesktopWidgets -ErrorAction SilentlyContinue
           Measure-App "$pwd\out\DesktopWidgets.exe" "NEW"
+          Write-Host "---- profile (render cost)"
+          Get-Process DesktopWidgets -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:APP_PROF = "1"
+          $z = Start-Process "$pwd\out\DesktopWidgets.exe" -PassThru
+          Start-Sleep 25
+          $z.Refresh(); $zc = $z.TotalProcessorTime.TotalMilliseconds
+          Write-Host ("RESULT prof total_cpu_ms_first25s=" + [math]::Round($zc))
+          Get-Content "$env:APPDATA\DesktopWidgets\prof.txt" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "RESULT prof $_" }
+          Stop-Process $z -Force
+          Remove-Item Env:APP_PROF
           Write-Host "---- covered test: maximized window on top"
           Get-Process DesktopWidgets -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 1
