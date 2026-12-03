@@ -1887,7 +1887,7 @@ namespace DesktopWidgets
         {
             try
             {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
                     if (on) k.SetValue("DesktopWidgets", "\"" + Application.ExecutablePath + "\"");
                     else k.DeleteValue("DesktopWidgets", false);
