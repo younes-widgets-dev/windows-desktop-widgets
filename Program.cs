@@ -579,7 +579,7 @@ namespace DesktopWidgets
                     if (nh < 40) { if ((edge & 4) != 0) ny -= 40 - nh; nh = 40; }
                     Location = new Point(nx, ny); ResizeTo(nw, nh);
                 }
-                else if (dragging && moved) Location = new Point(formStart.X + dx, formStart.Y + dy);
+                else if (dragging && moved) Location = Common.Arrange.Drag(this, new Point(formStart.X + dx, formStart.Y + dy));
             }
             else Cursor = CursorFor(HitEdge(e.Location));
             base.OnMouseMove(e);
@@ -1734,6 +1734,7 @@ namespace DesktopWidgets
                 ToolStripMenuItem add = new ToolStripMenuItem("Add another widget");
                 for (int i = 0; i < Types.Length; i++) { string t = Types[i]; add.DropDownItems.Add(TypeTitles[i], null, delegate { AddWidget(t, null); }); }
                 root.DropDownItems.Add(add);
+                Common.Arrange.AddMenu(root, delegate { List<Form> fl = new List<Form>(); foreach (Widget q in Widgets) fl.Add(q); return fl; }, delegate (Form f) { ((Widget)f).SavePos(); });
                 ToolStripMenuItem auto = new ToolStripMenuItem("Start with Windows"); auto.Checked = IsAutostart();
                 auto.Click += delegate { SetAutostart(!IsAutostart()); };
                 root.DropDownItems.Add(auto);
@@ -1804,6 +1805,7 @@ namespace DesktopWidgets
                     try { typeof(NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(tray, null); } catch { }
             };
             tray.DoubleClick += delegate { foreach (Widget w in Widgets) if (w.Visible) w.Activate(); };
+            Common.Slim.Start(); Common.Arrange.Init(delegate { List<Form> fl = new List<Form>(); foreach (Widget q in Widgets) fl.Add(q); return fl; }, delegate (Form f) { ((Widget)f).SavePos(); });
             Application.Run();
             mx.ReleaseMutex();
         }
@@ -1860,7 +1862,27 @@ namespace DesktopWidgets
             }
             catch { }
         }
-        public static void SetAutostart(bool on) { SetAutostartRaw(on); if (on) Approve(); }
+        public static void SetAutostart(bool on) { SetAutostartRaw(on); if (on) { Approve(); Boost(); } else { try { System.Diagnostics.ProcessStartInfo q = new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/delete /tn \"DesktopWidgets_Logon\" /f"); q.CreateNoWindow = true; q.UseShellExecute = false; System.Diagnostics.Process.Start(q); } catch { } } }
+        // Start faster at logon: no Windows startup-apps delay, plus a logon task (runs at once, not after the desktop settles).
+        public static void Boost()
+        {
+            try { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize")) k.SetValue("StartupDelayInMSec", 0, RegistryValueKind.DWord); } catch { }
+            try
+            {
+                string exe = Application.ExecutablePath; string key = "DesktopWidgets_Task" + exe.GetHashCode();
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\DesktopWidgets")) { if ((k.GetValue("TaskFor") as string) == exe) return; k.SetValue("TaskFor", exe); }
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try
+                    {
+                        System.Diagnostics.ProcessStartInfo q = new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/create /tn \"DesktopWidgets_Logon\" /tr \"\\\"" + exe + "\\\"\" /sc onlogon /delay 0000:00 /rl limited /f");
+                        q.CreateNoWindow = true; q.UseShellExecute = false; System.Diagnostics.Process.Start(q);
+                    }
+                    catch { }
+                });
+            }
+            catch { }
+        }
         static void SetAutostartRaw(bool on)
         {
             try
